@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Depths v4.2 — Playermat Prototype</title>
+  <style>
+    :root {
+      --bg: #0b1218;
+      --panel: #13202b;
+      --panel-2: #1a2c3b;
+      --ink: #eef5f9;
+      --muted: #9db2c2;
+      --gold: #e6b84c;
+      --cyan: #48c9e8;
+      --danger: #e05a5a;
+      --ok: #46c48a;
+      --border: rgba(230, 184, 76, 0.35);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100vw;
+    }
+    /* Top HUD */
+    .hud {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: rgba(10, 18, 25, 0.96);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+    }
+    .hud-title {
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--gold);
+      margin-right: auto;
+      font-size: 14px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,0.12);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .pill strong { color: var(--gold); }
+    .btn {
+      background: var(--panel-2);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: var(--gold); }
+    .btn.primary { background: var(--gold); color: #10161c; border-color: var(--gold); }
+    .btn.active { outline: 2px solid var(--cyan); }
+
+    /* Main Stage */
+    .stage {
+      position: relative;
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #162938, #070c11 75%);
+      padding: 8px;
+    }
+    .mat-wrap {
+      position: relative;
+      width: min(100%, 1520px);
+      aspect-ratio: 1920 / 768;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.65);
+      border: 1px solid var(--border);
+      transform-origin: center center;
+      flex-shrink: 0;
+    }
+    .mat-img {
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      display: block;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    .fallback-msg {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      color: var(--muted);
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(255,255,255,0.02),
+        rgba(255,255,255,0.02) 12px,
+        rgba(255,255,255,0.05) 12px,
+        rgba(255,255,255,0.05) 24px
+      );
+      pointer-events: none;
+    }
+    .mat-wrap.img-missing .fallback-msg { display: flex; }
+
+    /* Hotspots */
+    .hotspot {
+      position: absolute;
+      background: transparent;
+      border: 2px solid transparent;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-start;
+      padding: 4px;
+      color: transparent;
+    }
+    .hotspot:hover, .hotspot.selected {
+      border-color: var(--cyan);
+      background: rgba(72, 201, 232, 0.12);
+      box-shadow: inset 0 0 18px rgba(72, 201, 232, 0.35);
+    }
+    .show-boxes .hotspot {
+      border-color: rgba(230, 184, 76, 0.55);
+      background: rgba(230, 184, 76, 0.06);
+      color: var(--ink);
+    }
+    .hs-tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(7, 12, 17, 0.85);
+      border: 1px solid rgba(230, 184, 76, 0.5);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .hotspot:hover .hs-tag, .show-boxes .hs-tag { opacity: 1; }
+
+    /* Crew & Cargo Live Overlays */
+    .crew-badge {
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      bottom: 6%;
+      background: rgba(8, 15, 22, 0.9);
+      border: 1px solid var(--gold);
+      border-radius: 6px;
+      padding: 4px 6px;
+      color: var(--ink);
+      font-size: 11px;
+      line-height: 1.25;
+      pointer-events: none;
+    }
+    .crew-badge .exhausted { color: var(--danger); font-weight: 700; }
+    .cargo-dots {
+      position: absolute;
+      inset: 14% 6% 8% 15%;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 4%;
+      pointer-events: none;
+    }
+    .cargo-slot {
+      border-radius: 50%;
+      border: 1.5px solid rgba(230, 184, 76, 0.45);
+      background: rgba(11, 18, 24, 0.35);
+    }
+    .cargo-slot.filled {
+      background: radial-gradient(circle at 35% 35%, #ffe08a, #b87c1e);
+      border-color: #fff0bd;
+      box-shadow: 0 0 8px rgba(230, 184, 76, 0.7);
+    }
+    .power-overlay {
+      position: absolute;
+      left: 50%;
+      top: 24.5%;
+      transform: translate(-50%, -50%);
+      background: rgba(9, 16, 22, 0.92);
+      border: 2px solid var(--gold);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--gold);
+      pointer-events: none;
+    }
+
+    /* Drawer */
+    .drawer {
+      position: fixed;
+      right: 12px;
+      bottom: 12px;
+      width: min(390px, calc(100vw - 24px));
+      max-height: 72dvh;
+      background: var(--panel);
+      border: 1px solid var(--gold);
+      border-radius: 12px;
+      box-shadow: 0 18px 48px rgba(0,0,0,0.7);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 30;
+    }
+    .drawer.open { display: flex; }
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--panel-2);
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .drawer-body {
+      padding: 12px 14px;
+      overflow-y: auto;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .drawer-body h4 { margin: 10px 0 4px; color: var(--gold); font-size: 12px; text-transform: uppercase; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+    .card {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(0,0,0,0.25);
+      border: 1px solid rgba(255,255,255,0.1);
+      margin-bottom: 8px;
+    }
+    .log-list { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); }
+    .log-list div { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    select, input[type="number"] {
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="hud">
+      <div class="hud-title">THE DEPTHS v4.2</div>
+      <span class="pill">Depth <strong id="hud-depth">0</strong>/<span id="hud-maxdepth">1</span></span>
+      <span class="pill">Hull <strong id="hud-hp">10</strong>/<span id="hud-maxhp">10</span></span>
+      <span class="pill">O₂ <strong id="hud-o2">6</strong>/<span id="hud-maxo2">6</span></span>
+      <span class="pill">Power <strong id="hud-pwr">4</strong></span>
+      <span class="pill">Cargo <strong id="hud-cargo">0</strong></span>
+      <span class="pill">VP <strong id="hud-vp">0</strong></span>
+      <button class="btn primary" onclick="startTurn()">Start Turn</button>
+      <button class="btn" onclick="openDrawer('combat')">Combat</button>
+      <button class="btn" onclick="openDrawer('market')">Market</button>
+      <button class="btn" onclick="openDrawer('log')">Log</button>
+      <button class="btn" id="btn-boxes" onclick="toggleBoxes()">Zones</button>
+      <button class="btn" onclick="stepZoom(-0.15)">-</button>
+      <button class="btn" onclick="stepZoom(0.15)">+</button>
+    </header>
+
+    <main class="stage">
+      <div class="mat-wrap" id="mat-wrap">
+        <img id="mat-img" class="mat-img" alt="v4.2 Playermat" />
+        <div class="fallback-msg">
+          <div>
+            <strong>Playermat image not found</strong><br />
+            Place your exported PNG next to <code>index.html</code> and set <code>PLAYMAT_SRC</code>.<br />
+            Hotspots remain interactive.
+          </div>
+        </div>
+        <div id="hotspots"></div>
+        <div id="power-overlay" class="power-overlay">⚡ 4</div>
+      </div>
+    </main>
+  </div>
+
+  <aside class="drawer" id="drawer">
+    <div class="drawer-head">
+      <strong id="drawer-title">Panel</strong>
+      <button class="btn" onclick="closeDrawer()">✕</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <script>
+    // Point this to your exported playermat PNG in the same folder
+    const PLAYMAT_SRC = "./v4.2 Playermat.png";
+
+    const EQUIPMENT = {
+      hull: {
+        label: "Hull (Dredge)",
+        tiers: {
+          T1: { name: "Basic Hull", cost: 0, vp: 0, maxHp: 10, armor: 0, dredgeReroll: false, xArmor: false },
+          T2A: { name: "Salvage Rig", cost: 2, vp: 2, maxHp: 14, armor: 0, dredgeReroll: true, xArmor: false },
+          T3A: { name: "Reactive Frame", cost: 4, vp: 4, maxHp: 16, armor: 0, dredgeReroll: true, xArmor: true },
+          T2B: { name: "Heavy Plating", cost: 2, vp: 2, maxHp: 16, armor: 1, dredgeReroll: false, xArmor: false },
+          T3B: { name: "Bastion Frame", cost: 4, vp: 4, maxHp: 22, armor: 2, dredgeReroll: false, xArmor: false }
+        }
+      },
+      engine: {
+        label: "Engine (Move)",
+        tiers: {
+          T1: { name: "Basic Reactor", cost: 0, vp: 0, pwr: 4, move: 0, negate5: false, battery: 0, riseO2: false },
+          T2A: { name: "Impeller Drive", cost: 2, vp: 2, pwr: 4, move: 2, negate5: false, battery: 0, riseO2: false },
+          T3A: { name: "Pneumatic Thruster", cost: 4, vp: 4, pwr: 5, move: 2, negate5: false, battery: 0, riseO2: true },
+          T2B: { name: "Overclocked Reactor", cost: 2, vp: 2, pwr: 5, move: 0, negate5: true, battery: 0, riseO2: false },
+          T3B: { name: "Fusion Core", cost: 4, vp: 4, pwr: 6, move: 0, negate5: true, battery: 2, riseO2: false }
+        }
+      },
+      weapon: {
+        label: "Weapon (Attack)",
+        tiers: {
+          T1: { name: "Basic Spear", cost: 0, vp: 0, pwrCost: 1, flat: 0, dice: 2, ap: 0, critBonus: false, rerollMiss: false },
+          T2A: { name: "Autocannon", cost: 2, vp: 2, pwrCost: 2, flat: 0, dice: 4, ap: 0, critBonus: true, rerollMiss: false },
+          T3A: { name: "Vulcan Array", cost: 4, vp: 4, pwrCost: 3, flat: 0, dice: 8, ap: 1, critBonus: true, rerollMiss: false },
+          T2B: { name: "Heavy Harpoon", cost: 2, vp: 2, pwrCost: 2, flat: 1, dice: 3, ap: 1, critBonus: false, rerollMiss: false },
+          T3B: { name: "Abyssal Warhead", cost: 4, vp: 4, pwrCost: 3, flat: 2, dice: 4, ap: 2, critBonus: false, rerollMiss: true }
+        }
+      },
+      o2: {
+        label: "O₂ Generator (Produce)",
+        tiers: {
+          T1: { name: "Mark I Generator", cost: 0, vp: 0, maxO2: 6, pwrCost: 1, gainO2: 3, readyCrew: false, crewDiscount: false },
+          T2A: { name: "Rebreather Loop", cost: 2, vp: 2, maxO2: 8, pwrCost: 1, gainO2: 3, readyCrew: true, crewDiscount: false },
+          T3A: { name: "Hyper Oxygenator", cost: 4, vp: 4, maxO2: 10, pwrCost: 1, gainO2: 4, readyCrew: true, crewDiscount: true },
+          T2B: { name: "Electrolysis Array", cost: 2, vp: 2, maxO2: 10, pwrCost: 1, gainO2: 4, readyCrew: false, crewDiscount: false },
+          T3B: { name: "Atmosphere Foundry", cost: 4, vp: 4, maxO2: 14, pwrCost: 1, gainO2: 4, readyCrew: false, crewDiscount: false }
+        }
+      }
+    };
+
+    const CREW_POOL = [
+      { name: "Victoria", role: "engineer", o2: 0, cargoCost: 1, ability: "Hazard Pay: Ready 1 Crew (1 Cargo)" },
+      { name: "Kennedy", role: "engineer", o2: 2, ability: "Command: Ready 1 Crew" },
+      { name: "Biggie", role: "engineer", o2: 4, ability: "Barking Orders: Use Exhausted Crew" },
+      { name: "Stephen", role: "engineer", o2: 2, ability: "High Stakes: Hazard Roll (Bubble=Ready All, else -1 Hull)" },
+      { name: "Audrey", role: "gunner", o2: 2, upgradeable: true, ability: "Pounce: Reroll 1 Die (2nd use: +3 Dmg & Exhaust)" },
+      { name: "Wilson", role: "gunner", o2: 3, ability: "Dead Eye: Flip 1 Die to Crit" },
+      { name: "Vivian", role: "gunner", o2: 3, ability: "Tantrum: Reroll any Attack Dice" },
+      { name: "Vincent", role: "gunner", o2: 3, ability: "Manual Loading: Attack -1 Power" },
+      { name: "Genesis", role: "navigator", o2: 2, upgradeable: true, ability: "Persevere: Repair 2 Hull (2nd use: Repair 5 & Exhaust)" },
+      { name: "Duarte", role: "navigator", o2: 2, ability: "Maintenance: Repair 3 Hull" },
+      { name: "Scott", role: "navigator", o2: 3, ability: "Experiment: Roll 4 Dice, Repair 2/Hit" },
+      { name: "Felle", role: "navigator", o2: 5, ability: "Gorilla Glue: Repair 8 Hull" },
+      { name: "Elisabet", role: "captain", o2: 2, ability: "Hydro-Charting: Omni Slipstreams" },
+      { name: "Sam", role: "captain", o2: 2, ability: "Crash Course: Rocks as Slipstreams" },
+      { name: "Bianco", role: "captain", o2: 2, ability: "Slingshot: Vortexes as Slipstreams" },
+      { name: "Cooper", role: "captain", o2: 2, ability: "Hound: Occupied spaces as Slipstreams" }
+    ];
+
+    const MONSTERS = [
+      { name: "Iron-Shell Crab", depth: 1, hp: 3, dmg: 2, cargo: 1, vp: 1 },
+      { name: "Reef Shark", depth: 1, hp: 2, dmg: 3, cargo: 1, vp: 1 },
+      { name: "Rusted Sentry", depth: 2, hp: 4, dmg: 3, cargo: 2, vp: 2, armor: 1 },
+      { name: "Strangle Kelp", depth: 2, hp: 5, dmg: 2, cargo: 2, vp: 2, hazardO2: -2 },
+      { name: "Merfolk Myrmidon", depth: 3, hp: 9, dmg: 4, cargo: 3, vp: 4 },
+      { name: "Titan Moray", depth: 3, hp: 9, dmg: 4, cargo: 3, vp: 4 },
+      { name: "Void-Touched Kraken", depth: 4, hp: 18, dmg: 6, cargo: 4, vp: 8, armor: 2 },
+      { name: "Phase Stalker", depth: 4, hp: 15, dmg: 7, cargo: 4, vp: 8 }
+    ];
+
+    // Percentage-based hitboxes calibrated to v4.2 Playermat.png (1920x768)
+    const HOTSPOTS = [
+      { id: "hull",     label: "Hull",     left: 1.2,  top: 2.2,  w: 22.8, h: 45.2 },
+      { id: "engine",   label: "Engine",   left: 25.4, top: 2.2,  w: 22.8, h: 45.2 },
+      { id: "weapon",   label: "Weapon",   left: 56.6, top: 2.2,  w: 22.8, h: 45.2 },
+      { id: "o2",       label: "O₂ Gen",   left: 80.7, top: 2.2,  w: 18.1, h: 45.2 },
+      { id: "power",    label: "Power",    left: 47.7, top: 15.0, w: 9.4,  h: 19.5 },
+      { id: "engineer", label: "Engineer", left: 1.2,  top: 52.5, w: 18.6, h: 44.5 },
+      { id: "navigator",label: "Navigator",left: 20.5, top: 52.5, w: 18.6, h: 44.5 },
+      { id: "cargo",    label: "Cargo",    left: 40.0, top: 52.5, w: 20.1, h: 44.5 },
+      { id: "gunner",   label: "Gunner",   left: 60.9, top: 52.5, w: 18.6, h: 44.5 },
+      { id: "captain",  label: "Captain",  left: 80.2, top: 52.5, w: 18.6, h: 44.5 }
+    ];
+
+    const state = {
+      depth: 0,
+      hp: 10,
+      o2: 6,
+      pwr: 4,
+      batteryPwr: 0,
+      cargo: 0,
+      vp: 0,
+      zoom: 1,
+      selectedZone: "hull",
+      equip: { hull: "T1", engine: "T1", weapon: "T1", o2: "T1" },
+      crew: {
+        engineer: { ...CREW_POOL[0], uses: 0, exhausted: false },
+        navigator: { ...CREW_POOL[8], uses: 0, exhausted: false },
+        gunner: { ...CREW_POOL[4], uses: 0, exhausted: false },
+        captain: { ...CREW_POOL[12], uses: 0, exhausted: false }
+      },
+      combat: { monsterIdx: 0, hp: MONSTERS[0].hp, combatArmor: 0, rerollUsed: false },
+      log: ["Loaded v4.2 Playermat prototype."]
+    };
+
+    function logMsg(msg) {
+      state.log.unshift(`[D${state.depth}] ${msg}`);
+      if (state.log.length > 60) state.log.pop();
+    }
+
+    function maxHp() { return EQUIPMENT.hull.tiers[state.equip.hull].maxHp; }
+    function maxO2() { return EQUIPMENT.o2.tiers[state.equip.o2].maxO2; }
+    function maxDepth() {
+      const hired = Object.values(state.crew).filter(Boolean).length;
+      return Math.min(4, hired);
+    }
+
+    function startTurn() {
+      const eng = EQUIPMENT.engine.tiers[state.equip.engine];
+      let penalty = 0;
+      if (state.cargo >= 5) penalty -= 1;
+      if (state.cargo >= 9) penalty -= 1;
+      if (eng.negate5 && penalty < 0) penalty += 1;
+
+      const carried = Math.min(eng.battery, state.batteryPwr);
+      state.batteryPwr = 0;
+      state.pwr = Math.max(0, eng.pwr + penalty + carried);
+
+      Object.values(state.crew).forEach(c => { if (c) { c.uses = 0; c.exhausted = false; } });
+      logMsg(`Turn start: +${eng.pwr} Pwr, Cargo penalty ${penalty}, Battery +${carried} -> ${state.pwr} Pwr.`);
+      renderHud();
+    }
+
+    function doZoneAction(zone) {
+      state.selectedZone = zone;
+      if (zone === "hull") {
+        if (state.pwr < 1) return logMsg("Need 1 Power to Dredge.");
+        state.pwr -= 1;
+        const gain = state.depth >= 3 ? 2 : 1;
+        state.cargo = Math.min(12, state.cargo + gain);
+        logMsg(`Dredged +${gain} Cargo (Hull action).`);
+      } else if (zone === "engine") {
+        const eng = EQUIPMENT.engine.tiers[state.equip.engine];
+        if (state.pwr < 1) return logMsg("Need 1 Power to Move.");
+        state.pwr -= 1;
+        state.depth = (state.depth + 1) % (maxDepth() + 1);
+        logMsg(`Moved to Depth ${state.depth} (+${eng.move} free slipstream allowance).`);
+      } else if (zone === "o2") {
+        const gen = EQUIPMENT.o2.tiers[state.equip.o2];
+        if (state.pwr < gen.pwrCost) return logMsg(`Need ${gen.pwrCost} Power for ${gen.name}.`);
+        state.pwr -= gen.pwrCost;
+        state.o2 = Math.min(maxO2(), state.o2 + gen.gainO2);
+        logMsg(`Produced +${gen.gainO2} O₂ via ${gen.name}.`);
+      }
+      renderHud();
+      openDrawer(zone);
+    }
+
+    function upgradeEquip(sys, tierKey) {
+      const t = EQUIPMENT[sys].tiers[tierKey];
+      if (!t || state.cargo < t.cost) return logMsg(`Not enough Cargo for ${t.name}.`);
+      state.cargo -= t.cost;
+      state.vp += t.vp;
+      state.equip[sys] = tierKey;
+      state.hp = Math.min(maxHp(), state.hp);
+      state.o2 = Math.min(maxO2(), state.o2);
+      logMsg(`Upgraded ${EQUIPMENT[sys].label} -> ${t.name} (${tierKey}).`);
+      renderHud();
+      openDrawer(sys);
+    }
+
+    function attackMonster(underclockKey) {
+      const wpn = EQUIPMENT.weapon.tiers[underclockKey || state.equip.weapon];
+      if (state.pwr < wpn.pwrCost) return logMsg(`Need ${wpn.pwrCost} Power for ${wpn.name}.`);
+      state.pwr -= wpn.pwrCost;
+      const m = MONSTERS[state.combat.monsterIdx];
+      let hits = wpn.flat;
+      for (let i = 0; i < wpn.dice; i++) {
+        const r = Math.floor(Math.random() * 6);
+        if (r === 5) hits += 2;
+        else if (r >= 3) hits += 1;
+      }
+      const effArmor = Math.max(0, (m.armor || 0) - wpn.ap);
+      const dmg = Math.max(0, hits - effArmor);
+      state.combat.hp -= dmg;
+      logMsg(`Attacked ${m.name} with ${wpn.name} (${hits} raw, -${effArmor} armor) = ${dmg} dmg.`);
+      if (state.combat.hp <= 0) {
+        state.cargo = Math.min(12, state.cargo + m.cargo);
+        state.vp += m.vp;
+        logMsg(`Defeated ${m.name}! +${m.cargo} Cargo, +${m.vp} VP.`);
+        state.combat.hp = m.hp;
+      }
+      renderHud();
+      openDrawer("combat");
+    }
+
+    function renderHotspots() {
+      const container = document.getElementById("hotspots");
+      container.innerHTML = "";
+      for (const hs of HOTSPOTS) {
+        const el = document.createElement("button");
+        el.className = "hotspot" + (state.selectedZone === hs.id ? " selected" : "");
+        el.style.left = hs.left + "%";
+        el.style.top = hs.top + "%";
+        el.style.width = hs.w + "%";
+        el.style.height = hs.h + "%";
+        el.innerHTML = `<span class="hs-tag">${hs.label}</span>`;
+        el.onclick = () => doZoneAction(hs.id);
+
+        if (["engineer", "navigator", "gunner", "captain"].includes(hs.id)) {
+          const c = state.crew[hs.id];
+          const badge = document.createElement("div");
+          badge.className = "crew-badge";
+          badge.innerHTML = c
+            ? `<strong>${c.name}</strong> <span class="${c.exhausted ? "exhausted" : ""}">${c.exhausted ? "EXHAUSTED" : "READY"}</span>`
+            : "Empty Role";
+          el.appendChild(badge);
+        }
+
+        if (hs.id === "cargo") {
+          const grid = document.createElement("div");
+          grid.className = "cargo-dots";
+          for (let i = 0; i < 12; i++) {
+            const dot = document.createElement("div");
+            dot.className = "cargo-slot" + (i < state.cargo ? " filled" : "");
+            grid.appendChild(dot);
+          }
+          el.appendChild(grid);
+        }
+        container.appendChild(el);
+      }
+    }
+
+    function renderHud() {
+      document.getElementById("hud-depth").textContent = state.depth;
+      document.getElementById("hud-maxdepth").textContent = maxDepth();
+      document.getElementById("hud-hp").textContent = state.hp;
+      document.getElementById("hud-maxhp").textContent = maxHp();
+      document.getElementById("hud-o2").textContent = state.o2;
+      document.getElementById("hud-maxo2").textContent = maxO2();
+      document.getElementById("hud-pwr").textContent = state.pwr;
+      document.getElementById("hud-cargo").textContent = state.cargo;
+      document.getElementById("hud-vp").textContent = state.vp;
+      document.getElementById("power-overlay").textContent = `⚡ ${state.pwr}`;
+      renderHotspots();
+    }
+
+    function openDrawer(mode) {
+      const drawer = document.getElementById("drawer");
+      const title = document.getElementById("drawer-title");
+      const body = document.getElementById("drawer-body");
+      drawer.classList.add("open");
+
+      if (EQUIPMENT[mode]) {
+        const sys = EQUIPMENT[mode];
+        const current = state.equip[mode];
+        title.textContent = `${sys.label} — ${sys.tiers[current].name}`;
+        body.innerHTML = Object.entries(sys.tiers).map(([k, t]) => `
+          <div class="card">
+            <div><strong>${k}: ${t.name}</strong> ${k === current ? "(EQUIPPED)" : ""}</div>
+            <div style="color:var(--muted);font-size:12px;">Cost: ${t.cost} Cargo · VP: ${t.vp}</div>
+            ${k !== current ? `<div class="row"><button class="btn" onclick="upgradeEquip('${mode}','${k}')">Equip ${k}</button></div>` : ""}
+          </div>
+        `).join("");
+        return;
+      }
+
+      if (state.crew[mode]) {
+        const c = state.crew[mode];
+        title.textContent = `${mode.toUpperCase()} — ${c.name}`;
+        body.innerHTML = `
+          <div class="card">
+            <div><strong>${c.name}</strong> (${c.exhausted ? "Exhausted" : "Ready"})</div>
+            <div>${c.ability}</div>
+          </div>
+          <h4>Swap Role Crew</h4>
+          ${CREW_POOL.filter(p => p.role === mode).map(p => `
+            <div class="card">
+              <div><strong>${p.name}</strong> (O₂ ${p.o2})</div>
+              <div style="color:var(--muted);font-size:12px;">${p.ability}</div>
+              <div class="row"><button class="btn" onclick="hireCrew('${p.name}')">Assign</button></div>
+            </div>
+          `).join("")}
+        `;
+        return;
+      }
+
+      if (mode === "combat") {
+        const m = MONSTERS[state.combat.monsterIdx];
+        title.textContent = "Combat";
+        body.innerHTML = `
+          <div class="row">
+            <select onchange="selectMonster(this.value)">
+              ${MONSTERS.map((x, i) => `<option value="${i}" ${i === state.combat.monsterIdx ? "selected" : ""}>D${x.depth} ${x.name}</option>`).join("")}
+            </select>
+          </div>
+          <div class="card">
+            <div><strong>${m.name}</strong> (Depth ${m.depth})</div>
+            <div>HP: <strong>${state.combat.hp}</strong>/${m.hp} · Dmg: ${m.dmg} · Armor: ${m.armor || 0} · Reward: ${m.cargo} Cargo, ${m.vp} VP</div>
+          </div>
+          <h4>Attack / Underclock</h4>
+          <div class="row">
+            ${Object.entries(EQUIPMENT.weapon.tiers).map(([k, w]) => `
+              <button class="btn" onclick="attackMonster('${k}')">${k} (${w.pwrCost}⚡)</button>
+            `).join("")}
+          </div>
+        `;
+        return;
+      }
+
+      if (mode === "market") {
+        title.textContent = "Market & Restore";
+        body.innerHTML = `
+          <div class="row">
+            <button class="btn primary" onclick="restoreSub()">Free Restore (Hull & O₂)</button>
+            <button class="btn" onclick="sellCargo()">Cash 1 Cargo (+1 VP)</button>
+          </div>
+          <h4>Quick Cargo Adjust</h4>
+          <div class="row">
+            <button class="btn" onclick="adjustCargo(-1)">-1 Cargo</button>
+            <button class="btn" onclick="adjustCargo(1)">+1 Cargo</button>
+          </div>
+        `;
+        return;
+      }
+
+      title.textContent = "Run Log";
+      body.innerHTML = `<div class="log-list">${state.log.map(l => `<div>${l}</div>`).join("")}</div>`;
+    }
+
+    function hireCrew(name) {
+      const p = CREW_POOL.find(x => x.name === name);
+      if (!p) return;
+      state.crew[p.role] = { ...p, uses: 0, exhausted: false };
+      logMsg(`Assigned ${p.name} to ${p.role}.`);
+      renderHud();
+      openDrawer(p.role);
+    }
+    function selectMonster(i) {
+      state.combat.monsterIdx = Number(i);
+      state.combat.hp = MONSTERS[state.combat.monsterIdx].hp;
+      openDrawer("combat");
+    }
+    function restoreSub() {
+      state.hp = maxHp();
+      state.o2 = maxO2();
+      logMsg("Restored Hull and O₂ to max.");
+      renderHud();
+    }
+    function sellCargo() {
+      if (state.cargo < 1) return;
+      state.cargo -= 1;
+      state.vp += 1;
+      logMsg("Cashed 1 Cargo for 1 VP.");
+      renderHud();
+    }
+    function adjustCargo(d) {
+      state.cargo = Math.max(0, Math.min(12, state.cargo + d));
+      renderHud();
+    }
+    function closeDrawer() { document.getElementById("drawer").classList.remove("open"); }
+    function toggleBoxes() {
+      const wrap = document.getElementById("mat-wrap");
+      wrap.classList.toggle("show-boxes");
+      document.getElementById("btn-boxes").classList.toggle("active");
+    }
+    function stepZoom(delta) {
+      state.zoom = Math.max(0.75, Math.min(1.8, +(state.zoom + delta).toFixed(2)));
+      document.getElementById("mat-wrap").style.transform = `scale(${state.zoom})`;
+    }
+
+    const imgEl = document.getElementById("mat-img");
+    imgEl.onerror = () => document.getElementById("mat-wrap").classList.add("img-missing");
+    imgEl.src = PLAYMAT_SRC;
+    renderHud();
+  </script>
+</body>
+</html>
